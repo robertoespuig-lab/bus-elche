@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bus Elche de A a B</title>
+<meta name="description" content="Planificador no oficial de rutas en autobús urbano por Elche: tu parada más cercana y qué líneas coger hasta tu destino.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1714);--ink:light-dark(#13201a,#e9f1ec);--mut:light-dark(#53615a,#9fb0a7);--line:light-dark(#d9e2dc,#2a3832);--panel:light-dark(#f2f6f3,#17221d);--pal:light-dark(#1f6b3a,#5fbf7f);--warn:light-dark(#8a4b00,#f0b45a)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{background:#1f6b3a;color:#fff;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left))}
+header h1{margin:0;font-weight:800;font-size:clamp(26px,5vw,38px);line-height:1.05;letter-spacing:-.02em}
+header p{margin:4px 0 0;opacity:.92}
+.wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:0;min-height:calc(100vh - 90px)}
+#map{min-height:420px;height:100%;position:sticky;top:0;max-height:100vh}
+.side{padding:16px;border-right:1px solid var(--line)}
+@media(max-width:800px){.wrap{display:flex;flex-direction:column}#map{order:-1;height:42vh;min-height:260px;position:relative}.side{border:0}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+label.f{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.row{display:flex;gap:8px}
+input{flex:1;font:inherit;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:46px}
+input:focus{outline:none;border-color:var(--pal)}
+.btn{font:inherit;font-weight:600;font-size:15px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 12px;min-height:46px;cursor:pointer;white-space:nowrap}
+.btn.pri{background:#1f6b3a;border-color:#1f6b3a;color:#fff}
+.btn:focus-visible{outline:3px solid var(--pal);outline-offset:2px}
+.gps{width:100%;margin-bottom:8px}
+.sel{font-size:14px;color:var(--mut);margin:6px 0 0;min-height:1.4em}
+.sel b{color:var(--ink)}
+.cands{list-style:none;margin:6px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--bg);max-height:260px;overflow:auto}
+.cands button{all:unset;display:block;width:100%;box-sizing:border-box;padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:15px}
+.cands button:hover,.cands button:focus{background:var(--panel)}
+.cands small{display:block;color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{font:inherit;font-size:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 11px;min-height:40px;cursor:pointer}
+.chip[aria-pressed=true]{background:#1f6b3a;border-color:#1f6b3a;color:#fff}
+h2{font-size:20px;margin:4px 0 10px;font-weight:800}
+.opt{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;cursor:pointer;background:var(--bg)}
+.opt.on{border:2px solid var(--pal)}
+.tot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.tot b{font-size:22px;font-weight:800;white-space:nowrap}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:flex;gap:10px;align-items:flex-start;padding:5px 0;font-size:15px}
+.ic{flex:none;width:34px;text-align:center;color:var(--mut);font-weight:800}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:28px;padding:0 7px;border-radius:6px;color:#fff;font-weight:800;font-size:15px;flex:none}
+.mut{color:var(--mut);font-size:14px}
+.empty{padding:18px;border:1.5px dashed var(--line);border-radius:12px;color:var(--mut)}
+.warn{color:var(--warn);font-size:14px;margin:6px 0 0}
+footer{font-size:12px;color:var(--mut);padding:10px 16px 24px}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<header><h1>Bus Elche, de A a B</h1><p>Tu parada más cercana y qué buses coger.</p></header>
+<div class="wrap">
+<div class="side">
+<div class="box">
+<label class="f" for="qo">Desde</label>
+<button class="btn gps" id="gps" type="button">📍 Usar mi ubicación</button>
+<form class="row" id="fo"><input id="qo" placeholder="O escribe una calle, lugar o parada" autocomplete="off"><button class="btn" type="submit">Buscar</button></form>
+<ul class="cands" id="co" hidden></ul>
+<p class="sel" id="so"></p>
+</div>
+<div class="box">
+<label class="f" for="qd">Hasta</label>
+<form class="row" id="fd"><input id="qd" placeholder="Calle, lugar o parada" autocomplete="off"><button class="btn" type="submit">Buscar</button></form>
+<ul class="cands" id="cd" hidden></ul>
+<p class="sel" id="sd"></p>
+<div class="mut" style="margin-top:6px">También puedes mantener pulsado el mapa para marcar el destino.</div>
+</div>
+<div class="box">
+<div class="f" style="font-weight:600;font-size:14px">Día</div><div class="chips" id="days"></div>
+<div class="f" style="font-weight:600;font-size:14px;margin-top:8px">Temporada</div><div class="chips" id="seas"></div>
+</div>
+<section id="res" aria-live="polite"></section>
+</div>
+<div id="map" role="region" aria-label="Mapa"></div>
+</div>
+<footer>App no oficial. Horarios copiados de la web de Avanza (7/12/2026): solo primer y último bus y frecuencia aproximada; los tiempos son estimaciones. Paradas y mapa © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Búsqueda de direcciones: Nominatim. No incluye líneas de pedanías.</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const D={"stops":{"001":"Centre-Doctor Caro","002":"V. Blasco Ibáñez 22","003":"V. Blasco Ibáñez 80","004":"Inem Carrús","005":"Pedro Moreno Sastre 62","006":"P. Moreno Sastre 80","007":"P. Moreno Sastre 102","008":"Sant Crispí","009":"Almansa","010":"Pol. Ind. Carrús 1","011":"Pol. Ind. Carrús 2","012":"Pol. Ind. Carrús 3","013":"Pol. Ind. Carrús 4","014":"Pol. Ind. Carrús 5","015":"Tanatori Carrús","016":"Jardí d'Asp","017":"Manuel Campello Ruiz","018":"El Toscar","019":"José Díez Mora","020":"Plaça Madrid","021":"León Sánchez Sáez","022":"Reina Victoria 141","023":"Reina Victoria 95","024":"Reina Victoria-Jorge Juan","026":"Hospital General","027":"IES Pere Ibarra-l'Alvet","025":"IES l'Assumpció-Teulada","028":"Prolog. M. Soler Olmos","029":"La Torreta-Curtidores","030":"Mariano Soler Olmos","031":"Pere Joan Perpinyà 26","032":"P.J. Perpinyà 42","033":"P.J. Perpinyà 80","034":"C.P. l'Alcúdia","035":"Antonio P. Quiles 87","036":"Jardí 9 d'Octubre","037":"Antonio P. Quiles 9","038":"Juan D. Martínez 14","039":"Juan D. Martínez 56","040":"Jardí Andalusia","160":"Avg. Corts Valencianes 31","126":"Avg. Corts Valencianes 5","207":"Avg. Novelda 115","042":"Avg. Novelda 79","043":"Avg. Novelda 59","044":"Jardí Francesc Cantó","045":"Avg. Novelda 17","159":"Plaça l'Algeps","046":"Sant Fermí-C. Arenal","047":"C.P.M. de l'Assumpció","048":"Plaça Crevillent","049":"Concepció Arenal","050":"P.J. Perpinyà 45","051":"P.J. Perpinyà-F.G. Lorca","052":"Eduardo Fdez. García","053":"IES La Torreta","054":"Portalada","055":"Hospital General-Teulada","056":"Cristóbal Sanz","057":"Diagonal-Avg. Llibertat","060":"Plaça Barcelona-Diagonal","061":"Plaça Primer de Maig","062":"Germans Navarro Caracena","063":"Melchor Botella 7","064":"Centre Salut Carrús","065":"Poliesportiu Carrús","041":"Victoria Kent 37","066":"José Romero López 115","067":"J. Romero López 67","068":"Mario Pastor Sempere","069":"Plaça Barcelona-M.P. Sempere","070":"Sant Fermí-Jorge Juan","071":"Jorge Juan-Reina Victoria","072":"Hospital Gral.-IES Pere Ibarra","073":"Magraner","074":"Politècnic","075":"Avg. Alacant 26","076":"Jaime P. Javaloyes","077":"Dr. Gregorio Marañón","078":"Plaça Altabix","208":"José María Castaño","079":"Residència 3ª Edat","236":"Universitat-Estació Autobusos","080":"Renfe-Conservatori","081":"Renfe-Parc Trànsit","082":"Jardí F.F. Ordóñez","083":"Clara Campoamor","084":"Casablanca","085":"Tomás y Valiente 2","086":"Tomás y Valiente 40","087":"Tomás y Valiente 88","088":"Renfe-Carrús","313":"Avg. Llibertat-Cristóbal Sanz","089":"Avg. Llibertat 11","090":"Renfe-Parc Municipal","091":"Estació Autobusos","092":"Avg. Universitat-IES Misteri d'Elx","093":"Bisbe Winibal 41","094":"Bisbe Winibal 25","095":"Bisbe Winibal 01","096":"Pío Baroja 57","097":"C.P. San Fernando","098":"Avg. Santa Pola","099":"Els Palmerars","267":"Ciutat de la Justícia 1","100":"IES C. Sempere","101":"Cine Altamira","123":"Pont de Canalejas","210":"Alfonso XII","211":"Juan Ramón Jiménez","195":"Àngel","199":"Eugeni d'Ors","127":"Museu del Palmerar","161":"C.P. El Palmerar","165":"Ciutat de la Justícia 2","106":"Morera","162":"Fco. Pérez Campillo 12","107":"Sant Antoni-Església","227":"C.O. Altabix","229":"Alcalde J. Hernández Rizo 48","329":"Barranc de San Antoni","261":"Profesor Pepe Belso","259":"Avinguda de l'Altet 2","331":"José Climent Vicente","332":"Avg. Travalón 2","333":"Avg. Travalón 3","108":"Sant Antoni","196":"Fco. Pérez Campillo 11","109":"Abogados de Atocha","110":"Comissaria","153":"Escultor Capuz","111":"Daoiz","112":"Plaça Jaume I","113":"Santa María","115":"Centre-Avg. C. Valenciana","118":"Pío Baroja 28","237":"IES Victoria Kent","228":"Marchena","197":"Avg. de l'Elx C.F.","180":"Vicente Clavel Florentino","181":"Avg. Travalón 1","182":"Elche Palmeral Aventuras","258":"Avg. de l'Altet 1","260":"Manuel Martínez Valero","234":"Estadi Martínez Valero","262":"José Esquitino Sempere","230":"Alcalde Juan Hdez. Rizo 43","231":"Alcalde Juan Hdez. Rizo 1","200":"Centre Social Sant Antoni","119":"Sixto Marco","120":"Vicent Andrés Estellés","121":"Centre Salut Altabix","117":"V. de la Cabeza-Ll. del Pensionista","205":"Virgen de la Cabeza","116":"Mestre Albéniz","128":"Pere Joan Perpinyà 114","309":"Hipercor","303":"Tonico Sansano","293":"Hospital del Vinalopó","342":"Presidente Adolfo Suárez","343":"Carretera de Matola","124":"Avg. Llauradors","125":"C.P. Lluís Vives","254":"Conrado del Campo 91","255":"Conrado del Campo 47","256":"Conrado del Campo 21","134":"Andreu Castillejos","135":"Jesuïtines","136":"Avg. Joan Carles I","344":"Tractat d'Elx","345":"Est. Autobusos Bassa dels Moros","314":"Av. Universitat-Bisbe Winibal","315":"Av. Universitat-V.A. Estellés","316":"Av. Universitat-Sucre","317":"Ciutat Esportiva-Confrides","318":"Ciutat Esportiva-Pav. E. Lag","263":"Cantallops","264":"Policía Local","265":"José Antonio Cañete Juárez","266":"Ciutat Esportiva 2","143":"Av. Universitat-Pol. Altabix","232":"José Joaquín Landerer","295":"Avg. Jubalcoi","238":"Centre Soc. Nou Altabix Casa de la Dona","239":"Josefina Manresa Quesada","240":"Poliesportiu Altabix","233":"Jaime Gómez Orts 1","241":"Jaime Gómez Orts 2","351":"Poliesportiu Universitat","304":"Avg. de la UNESCO","144":"Sucre","145":"Correus Altabix","146":"Avg. Alacant 59","147":"Avg. Alacant 39","148":"Plaça Benidorm","149":"Plaça Jaume I","335":"Gabriel Miró","346":"Passeig de Germanies","347":"Federico G. Lorca-Asilo","243":"Federico García Lorca","244":"Centre Salut El Plà","257":"Centre Social Sector V","310":"IES Vicente Verdú","348":"Presidente A. Suárez-IES V. Verdú","294":"Presidente A. Suárez-Hipercor","349":"Alcalde Ramón Pastor","245":"Poliesportiu El Plà","246":"Torres Quevedo","350":"Capitán Antonio Mena","132":"Cap. A. Mena-Pl. Crevillent","311":"Poeta Miguel Hernández 71","133":"Poeta Miguel Hernández 23","102":"Porta d'Alacant","103":"Plaça Constitució","104":"Plaça dels Pontos","105":"Raval","285":"Portes Encarnades","286":"Pintor Juan de Juanes","287":"Antonio de Ulloa","288":"L'Escorxador","164":"Centre Comercial l'Aljub","130":"Avg. Llibertat 137","305":"Avg. Llibertat 115","312":"Avg. Llibertat-Reina Victoria","306":"Avg. Llibertat 69","319":"Barxell-Centre Comercial","058":"Mallorca","059":"Administració Hisenda","252":"C.P. Marià Benlliure","253":"Pere Joan Perpinyà 63","242":"Barxell","142":"Ciutat Esportiva 1","320":"Avg. Universitat-Plaça Castella","296":"Universitat-Rectorat","321":"Universitat-Escola O. Idiomes","322":"Avg. Llibertat 12","323":"Avg. Llibertat 34","324":"L'Algeps-Avg. Llibertat","177":"Av. Llibertat-Correus","212":"Avg. Llibertat 138","163":"Redovan","292":"Centre Esportiu Forus Elche","150":"Camí dels Magros 14","151":"Camí dels Magros 48","307":"Melchor Botella 8","206":"E. Hernández Selva 32","209":"E. Hernández Selva 64","224":"Centre Salut Toscar","334":"Mestre Serrano","247":"Pisos Blaus","248":"Pl. Crevillent-Ant. Machado","249":"Centre Salut Doctor Sapena","250":"Doctor Sapena","308":"Cementeri Vell","251":"Tanatori l'Aljub","129":"IES Tirant lo Blanc","131":"Antonio Machado","137":"Avg. Alacant 74","235":"Hort de Montenegro","138":"Oriola","139":"IES Victoria Kent-Hisenda","140":"Ermita Sant Antoni","336":"María Maeztu","337":"CEIP Princesa de Asturias","338":"Av. Alacant-Policía Local","339":"Av. Alacant-Cantallops","340":"Av. Alacant-Av. Universitat","341":"Av. Alacant-Piscines Altabix","152":"Diagonal","114":"Soliana","154":"Camí Cementeri","155":"Camí Cementeri Nou 1","156":"Camí Cementeri Nou 2","157":"Camí Cementeri Nou 3","158":"Camí Cementeri Nou 4","226":"Cementeri Nou 5","289":"Camí del Bolo 1","290":"Camí del Bolo 2","291":"Camí del Bolo 3","173":"San Fulgencio vuelta","141":"Maexca"},"lines":{"A":{"name":"Centre – Toscar","color":"#e30613","seq":["001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024"],"sched":{"sj":{"lab":["07:03","22:20","12-14"],"sab":["07:05","22:20","16"],"dom":["07:15","22:20","15"]},"jul":{"lab":["07:03","22:20","12-14"],"sab":["07:05","22:20","16"],"dom":["07:15","22:20","15"]},"ago":{"lab":["07:03","22:20","12-18"],"sab":["07:05","22:20","16"],"dom":["07:15","22:20","15"]}}},"B":{"name":"Toscar – El Plà – H. General","color":"#d4006f","seq":["026","027","025","028","029","030","031","032","033","034","035","036","037","038","039","040","160","126","207","042","043","044","045","159","046","047","048","049","050","051","052","053","054","055"],"sched":{"sj":{"lab":["07:00","22:20","7-9"],"sab":["07:12","22:20","13-16"],"dom":["07:10","22:20","16"]},"jul":{"lab":["07:00","22:20","10"],"sab":["07:10","22:20","16"],"dom":["07:10","22:20","16"]},"ago":{"lab":["07:05","22:20","12-18"],"sab":["07:10","22:20","16"],"dom":["07:10","22:20","16"]}}},"C":{"name":"Centre – Carrús","color":"#1f5fbf","seq":["001","002","056","057","060","061","062","063","064","065","041","066","067","068","069","045","159","070","071"],"sched":{"sj":{"lab":["07:02","22:20","10"],"sab":["07:10","22:20","10-15"],"dom":["07:15","22:20","15"]},"jul":{"lab":["07:02","22:20","10-15"],"sab":["07:10","22:20","10-15"],"dom":["07:15","22:20","15"]},"ago":{"lab":["07:02","22:20","15"],"sab":["07:02","22:20","15-17"],"dom":["07:15","22:20","15"]}}},"D":{"name":"Carrús – Altabix – H. General","color":"#0e8fc4","seq":["026","027","072","073","074","075","076","077","078","208","079","236","080","081","082","083","084","085","086","087","043","044","045","159","088","313","089","090","091","092","093","094","095","096","097","098","099","267","100"],"sched":{"sj":{"lab":["07:00","22:20","8-9"],"sab":["07:10","22:20","12-17"],"dom":["07:10","22:20","15-17"]},"jul":{"lab":["07:00","22:20","10-12"],"sab":["07:10","22:20","15-17"],"dom":["07:10","22:20","15-17"]},"ago":{"lab":["07:00","22:20","10-13"],"sab":["07:10","22:20","15-17"],"dom":["07:10","22:20","15-17"]}}},"E":{"name":"Centre – Sant Antoni – Zona Estadi – H. General","color":"#8e2d8e","seq":["101","071","123","210","211","195","199","127","161","072","165","106","162","107","227","229","329","261","259","331","332","333","108","196","099","267","109","026","027","110","153","111","112","113","002","003"],"sched":{"sj":{"lab":["07:02","22:20","11"],"sab":["07:10","22:20","15"],"dom":["07:15","22:20","15-22"]},"jul":{"lab":["07:02","22:20","12-16"],"sab":["07:15","22:20","16-22"],"dom":["07:15","22:20","16-22"]},"ago":{"lab":["07:02","22:20","15"],"sab":["07:15","22:20","16-22"],"dom":["07:15","22:20","16-22"]}}},"F":{"name":"Centre – Altabix – Sant Antoni","color":"#4f9a2a","seq":["115","002","056","089","090","091","092","093","094","095","118","237","228","197","180","181","182","258","260","234","262","230","231","200","108","119","120","121","077","078","208","079","236","080","117","205","116","113"],"sched":{"sj":{"lab":["07:00","22:20","12"],"sab":["07:10","22:20","15-20"],"dom":["07:10","22:20","20"]},"jul":{"lab":["07:05","22:20","16"],"sab":["07:10","22:20","20"],"dom":["07:10","22:20","20"]},"ago":{"lab":["07:10","22:20","15-20"],"sab":["07:10","22:20","20"],"dom":["07:10","22:20","20"]}}},"G":{"name":"Centre – Sector V – H. Vinalopó","color":"#7a4a2e","seq":["001","002","003","047","048","049","034","128","309","303","293","342","343","124","125","254","255","256","134","024"],"sched":{"sj":{"lab":["07:05","22:20","15"],"sab":["07:10","22:20","15-25"],"dom":["07:10","22:20","25"]},"jul":{"lab":["07:10","22:20","15-25"],"sab":["07:10","22:20","25"],"dom":["07:10","22:20","25"]},"ago":{"lab":["07:10","22:20","15-25"],"sab":["07:10","22:20","25"],"dom":["07:10","22:20","25"]}}},"H":{"name":"Centre – Universitat – C. Esportiva – Nou Altabix","color":"#e8501a","seq":["115","210","211","195","199","135","136","344","345","092","314","315","316","317","318","263","264","265","266","143","232","295","238","239","240","233","241","351","304","144","145","146","147","148","149","113"],"sched":{"sj":{"lab":["07:03","22:20","11"],"sab":["07:10","22:20","15"],"dom":["07:15","22:20","15-22"]},"jul":{"lab":["07:10","22:20","15"],"sab":["07:15","22:20","15-22"],"dom":["07:15","22:20","15-22"]},"ago":{"lab":["07:10","22:20","15-22"],"sab":["07:15","22:20","15-22"],"dom":["07:15","22:20","15-22"]}}},"I":{"name":"Centre – El Plà – H. Vinalopó","color":"#a8862c","seq":["001","002","003","071","335","346","347","243","244","257","310","348","293","294","309","349","245","246","033","350","132","311","133","024"],"sched":{"sj":{"lab":["07:07","22:20","11-14"],"sab":["07:12","22:20","14-20"],"dom":["07:10","22:20","20"]},"jul":{"lab":["07:12","22:20","13-20"],"sab":["07:10","22:20","20"],"dom":["07:10","22:20","20"]},"ago":{"lab":["07:10","22:20","20"],"sab":["07:10","22:20","20"],"dom":["07:10","22:20","20"]}}},"J":{"name":"Centre – Av. Llibertat – Raval – H. General","color":"#1c8c3c","seq":["115","002","056","089","090","117","205","102","103","104","105","285","286","287","288","054","055","026","027","110","153","111","112","113"],"sched":{"sj":{"lab":["07:10","22:20","11"],"sab":["07:10","22:20","14-22"],"dom":["07:10","22:20","14-22"]},"jul":{"lab":["07:10","22:20","15"],"sab":["07:10","22:20","14-22"],"dom":["07:10","22:20","14-22"]},"ago":{"lab":["07:10","22:20","15"],"sab":["07:10","22:20","14-22"],"dom":["07:10","22:20","14-22"]}}},"K1":{"name":"Circular – Sant Antoni – Hospitals","color":"#5d6fd0","seq":["293","294","164","130","305","312","306","088","313","089","090","091","092","314","315","316","317","318","319","058","059","237","108","196","099","267","109","026","027","025","028","029","030","031","032","033","034","128","309","303"],"sched":{"sj":{"lab":["07:00","22:45","11"],"sab":["07:10","22:40","13"],"dom":["07:12","22:40","17"]},"jul":{"lab":["07:05","22:40","13"],"sab":["07:05","22:40","13-15"],"dom":["07:12","22:40","17"]},"ago":{"lab":["07:05","22:40","13"],"sab":["07:05","22:40","13-15"],"dom":["07:12","22:40","17"]}}},"K2":{"name":"Circular – Hospitals – Sant Antoni","color":"#4554b0","seq":["293","294","309","252","253","050","051","052","053","054","055","026","027","072","165","106","162","107","227","229","242","142","266","143","320","296","321","236","080","081","322","323","324","177","212","163","164","292"],"sched":{"sj":{"lab":["07:00","22:20","10"],"sab":["07:05","22:15","12"],"dom":["07:15","22:15","16"]},"jul":{"lab":["07:05","22:20","12"],"sab":["07:05","22:15","13-15"],"dom":["07:15","22:15","16"]},"ago":{"lab":["07:05","22:15","12"],"sab":["07:05","22:15","13-15"],"dom":["07:15","22:15","16"]}}},"L":{"name":"Carrús – Toscar – H. Vinalopó","color":"#c94f92","seq":["293","294","130","305","312","306","088","313","150","151","086","062","307","207","042","206","209","224","021","212","163","164","292"],"sched":{"sj":{"lab":["07:05","22:15","20"],"sab":["07:05","22:15","40"],"dom":["07:05","22:15","40"]},"jul":{"lab":["07:05","22:15","20"],"sab":["07:05","22:15","40"],"dom":["07:05","22:15","40"]},"ago":{"lab":["07:05","22:15","40"],"sab":["07:05","22:15","40"],"dom":["07:05","22:15","40"]}}},"M":{"name":"Transversal Este – Oeste","color":"#333a40","seq":["115","334","335","247","248","249","250","308","164","251","129","131","132","311","133","024","123","210","211","195","199","135","136","075","137","235","138","139","140","336","337","338","339","340","341","145","146","147","148","149","113"],"sched":{"sj":{"lab":["07:00","22:20","11"],"sab":["07:10","22:20","13"],"dom":["07:10","22:20","16"]},"jul":{"lab":["07:00","22:20","11-15"],"sab":["07:10","22:20","16"],"dom":["07:10","22:20","16"]},"ago":{"lab":["07:00","22:20","12-18"],"sab":["07:10","22:20","16"],"dom":["07:10","22:20","16"]}}},"Cementerio":{"name":"Cementeri Nou","color":"#2e5b34","seq":["001","002","056","057","060","152","206","209","114","154","155","156","157","158","226","289","290","291","173","160","126","207","042","043","044","045","159","046","023","024"],"sched":{"sj":{"lab":["10:00","17:20",null],"sab":null,"dom":["08:30","13:30",null]},"jul":{"lab":["09:30","17:50",null],"sab":null,"dom":["08:30","13:30",null]},"ago":{"lab":["09:30","17:50",null],"sab":null,"dom":["08:30","13:30",null]}}},"N":{"name":"Nocturna","color":"#1f3a8a","seq":["043","044","045","159","046","324","177","212","308","164","130","305","022","023","024","123","210","211","195","199","135","136","075","137","235","141","341","145","146","147","148","149","113","002","056","057","060","152"],"sched":{"sj":{"lab":["23:15","05:43","35-40"],"sab":["23:15","05:43","35-40"],"dom":["23:15","05:43","35-40"]},"jul":null,"ago":null}}},"coords":{"001":[38.266106,-0.70099],"002":[38.267847,-0.702076],"003":[38.267998,-0.70547],"004":[38.269079,-0.709186],"005":[38.272024,-0.712233],"006":[38.273278,-0.713608],"007":[38.27487,-0.715349],"008":[38.278744,-0.717618],"009":[38.280435,-0.71581],"010":[38.28319,-0.713851],"011":[38.285728,-0.715469],"012":[38.284293,-0.720361],"013":[38.28271,-0.722342],"014":[38.28065,-0.720056],"015":[38.278327,-0.71753],"016":[38.275937,-0.715132],"017":[38.274754,-0.715938],"018":[38.271857,-0.715459],"019":[38.270855,-0.713849],"020":[38.268881,-0.711474],"021":[38.266799,-0.713412],"022":[38.265604,-0.710806],"023":[38.265426,-0.707122],"024":[38.26525,-0.703651],"025":[38.261109,-0.686381],"026":[38.259666,-0.68384],"027":[38.261711,-0.685143],"028":[38.257727,-0.690549],"029":[38.257549,-0.693231],"030":[38.257171,-0.696637],"031":[38.258262,-0.703114],"032":[38.25868,-0.704753],"033":[38.259064,-0.707625],"034":[38.259289,-0.710179],"035":[38.260561,-0.710896],"036":[38.262468,-0.710705],"037":[38.265424,-0.710434],"038":[38.266975,-0.711768],"039":[38.268362,-0.713872],"040":[38.269844,-0.716075],"041":[38.27745,-0.707072],"042":[38.273953,-0.712717],"043":[38.272635,-0.711235],"044":[38.271456,-0.70997],"045":[38.2704,-0.708809],"046":[38.268531,-0.707104],"047":[38.265304,-0.707408],"048":[38.26288,-0.707633],"049":[38.260048,-0.707876],"050":[38.258811,-0.706557],"051":[38.258155,-0.703444],"052":[38.256779,-0.696689],"053":[38.256995,-0.692658],"054":[38.257624,-0.690384],"055":[38.25996,-0.686911],"056":[38.270143,-0.703492],"057":[38.270846,-0.704232],"058":[38.269794,-0.672872],"059":[38.2691,-0.67595],"060":[38.271956,-0.70705],"061":[38.274484,-0.710038],"062":[38.276241,-0.711422],"063":[38.278392,-0.712795],"064":[38.278935,-0.709897],"065":[38.277874,-0.707837],"066":[38.275775,-0.705982],"067":[38.27377,-0.705142],"068":[38.272279,-0.704997],"069":[38.271556,-0.70699],"070":[38.268559,-0.706709],"071":[38.26544,-0.70331],"072":[38.26234,-0.68535],"073":[38.264775,-0.683812],"074":[38.266956,-0.685621],"075":[38.268634,-0.685715],"076":[38.270269,-0.682433],"077":[38.271649,-0.683244],"078":[38.271219,-0.685052],"079":[38.272355,-0.68824],"080":[38.272496,-0.693938],"081":[38.272117,-0.696231],"082":[38.272411,-0.701395],"083":[38.273613,-0.701678],"084":[38.275676,-0.703421],"085":[38.276346,-0.705331],"086":[38.275566,-0.707535],"087":[38.274489,-0.710452],"088":[38.269028,-0.70637],"089":[38.27066,-0.70212],"090":[38.271767,-0.69639],"091":[38.272476,-0.691434],"092":[38.273223,-0.687179],"093":[38.272653,-0.684535],"094":[38.27131,-0.683946],"095":[38.269695,-0.682647],"096":[38.267784,-0.681544],"097":[38.267076,-0.68288],"098":[38.26533,-0.683057],"099":[38.263517,-0.681778],"100":[38.262375,-0.685562],"101":[38.267404,-0.705449],"102":[38.267343,-0.695225],"103":[38.265622,-0.695535],"104":[38.262236,-0.696178],"105":[38.259268,-0.696703],"106":[38.263473,-0.681511],"107":[38.265465,-0.677243],"108":[38.26564,-0.677271],"109":[38.261263,-0.681938],"110":[38.262706,-0.688058],"111":[38.266409,-0.693651],"112":[38.267734,-0.693706],"113":[38.268134,-0.697441],"114":[38.271147,-0.717988],"115":[38.266095,-0.700625],"116":[38.268421,-0.696043],"117":[38.270901,-0.694672],"118":[38.267846,-0.680666],"119":[38.267882,-0.678492],"120":[38.270597,-0.679661],"121":[38.272515,-0.681373],"123":[38.265154,-0.700848],"124":[38.254747,-0.706612],"125":[38.254674,-0.704574],"126":[38.275125,-0.716608],"127":[38.264206,-0.693285],"128":[38.259492,-0.712452],"129":[38.261036,-0.715144],"130":[38.26242,-0.714478],"131":[38.261512,-0.711592],"132":[38.262895,-0.708172],"133":[38.264312,-0.704966],"134":[38.264183,-0.703935],"135":[38.266749,-0.693278],"136":[38.26798,-0.68846],"137":[38.269655,-0.681625],"138":[38.269792,-0.678432],"139":[38.26875,-0.676816],"140":[38.269676,-0.672669],"141":[38.27211,-0.672005],"142":[38.27427,-0.672257],"143":[38.275141,-0.675982],"144":[38.274065,-0.680064],"145":[38.270377,-0.679481],"146":[38.269786,-0.681794],"147":[38.269257,-0.683895],"148":[38.268895,-0.687365],"149":[38.268851,-0.693707],"150":[38.271929,-0.703924],"151":[38.273968,-0.704517],"152":[38.273404,-0.711147],"153":[38.264679,-0.690398],"154":[38.280426,-0.730854],"155":[38.279333,-0.737979],"156":[38.279339,-0.73915],"157":[38.278124,-0.739951],"158":[38.276998,-0.738522],"159":[38.26944,-0.707752],"160":[38.271738,-0.717311],"161":[38.262617,-0.688253],"162":[38.26487,-0.67904],"163":[38.264719,-0.71821],"164":[38.26238,-0.718037],"165":[38.262089,-0.682703],"173":[38.266916,-0.721845],"177":[38.267088,-0.71003],"180":[38.263164,-0.674361],"181":[38.262071,-0.672258],"182":[38.262734,-0.669928],"195":[38.262379,-0.696613],"196":[38.264983,-0.67914],"197":[38.264433,-0.674653],"199":[38.264142,-0.694808],"200":[38.266756,-0.67379],"205":[38.269518,-0.694849],"206":[38.272291,-0.713774],"207":[38.275896,-0.714848],"208":[38.27216,-0.686458],"209":[38.270939,-0.71535],"210":[38.26467,-0.699349],"211":[38.262998,-0.699105],"212":[38.264953,-0.712319],"224":[38.268764,-0.716797],"226":[38.278562,-0.737662],"227":[38.266909,-0.672412],"228":[38.265084,-0.675567],"229":[38.267622,-0.670129],"230":[38.267672,-0.670497],"231":[38.266938,-0.672845],"232":[38.276514,-0.676972],"233":[38.277467,-0.677959],"234":[38.267068,-0.66471],"235":[38.270369,-0.678866],"236":[38.272922,-0.691379],"237":[38.26727,-0.677336],"238":[38.279424,-0.67126],"239":[38.278594,-0.671515],"240":[38.278122,-0.674262],"241":[38.277089,-0.680096],"242":[38.271814,-0.670565],"243":[38.257397,-0.703378],"244":[38.254998,-0.70354],"245":[38.255607,-0.707268],"246":[38.257558,-0.707137],"247":[38.262767,-0.70393],"248":[38.262232,-0.707544],"249":[38.262393,-0.711176],"250":[38.262657,-0.713918],"251":[38.260293,-0.718369],"252":[38.259317,-0.712421],"253":[38.258946,-0.708217],"254":[38.257513,-0.704373],"255":[38.259898,-0.70422],"256":[38.262066,-0.704062],"257":[38.252852,-0.703704],"258":[38.263339,-0.665751],"259":[38.262156,-0.662689],"260":[38.263633,-0.665861],"261":[38.264844,-0.664879],"262":[38.269281,-0.6691],"263":[38.27498,-0.67028],"264":[38.275316,-0.669065],"265":[38.275265,-0.670718],"266":[38.27466,-0.673836],"267":[38.262115,-0.682974],"285":[38.256348,-0.697314],"286":[38.253178,-0.696325],"287":[38.254293,-0.69322],"288":[38.256959,-0.692333],"289":[38.273473,-0.738571],"290":[38.271874,-0.736364],"291":[38.267098,-0.729236],"292":[38.256398,-0.71375],"293":[38.255491,-0.714818],"294":[38.25667,-0.713674],"295":[38.278632,-0.675909],"296":[38.274407,-0.682537],"303":[38.256551,-0.712265],"304":[38.277035,-0.681348],"305":[38.264305,-0.712401],"306":[38.267227,-0.709233],"307":[38.277743,-0.714112],"308":[38.262444,-0.715137],"309":[38.258667,-0.713754],"310":[38.253407,-0.709489],"311":[38.264421,-0.707756],"312":[38.265872,-0.710742],"313":[38.270102,-0.703988],"314":[38.273661,-0.684517],"315":[38.274076,-0.682161],"316":[38.274516,-0.679494],"317":[38.27489,-0.676032],"318":[38.27442,-0.673958],"319":[38.271475,-0.670899],"320":[38.275097,-0.678406],"321":[38.273498,-0.687875],"322":[38.270988,-0.702362],"323":[38.270442,-0.704212],"324":[38.268746,-0.707805],"329":[38.268115,-0.667785],"331":[38.261153,-0.668693],"332":[38.262219,-0.671415],"333":[38.262494,-0.675817],"334":[38.264203,-0.702099],"335":[38.263071,-0.702852],"336":[38.270298,-0.669177],"337":[38.272016,-0.66817],"338":[38.273881,-0.665942],"339":[38.272846,-0.669981],"340":[38.272292,-0.671997],"341":[38.270958,-0.677138],"342":[38.254334,-0.711445],"343":[38.25335,-0.709239],"344":[38.270057,-0.687381],"345":[38.272561,-0.690195],"346":[38.261386,-0.703348],"347":[38.259813,-0.703336],"348":[38.254213,-0.710993],"349":[38.256743,-0.711279],"350":[38.260713,-0.708359],"351":[38.277556,-0.683008]}};
+const L=D.lines,S=D.stops,P=D.coords;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const lab=k=>({N:'N',Cementerio:'CN'})[k]||k;
+const pos={},linesAt={};
+for(const k in L){pos[k]={};L[k].seq.forEach((s,i)=>{pos[k][s]=i;(linesAt[s]=linesAt[s]||[]).includes(k)||linesAt[s].push(k)})}
+const WALK=75,RIDE=1.6,XFER=4,RADIUS=700; // m/min, min por parada, min extra por transbordo, m
+const dist=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const now=new Date(),m=now.getMonth()+1,wd=now.getDay();
+const today={day:wd===0?'dom':wd===6?'sab':'lab',sea:m===7?'jul':m===8?'ago':'sj'};
+const st={o:null,d:null,day:today.day,sea:today.sea,sel:0};
+const toMin=t=>{const[h,x]=t.split(':').map(Number);return h*60+x};
+function sched(k){if(k==='N'&&m===9&&st.sea==='sj')return null;const s=L[k].sched[st.sea];return s?s[st.day]:null}
+function runs(k){const s=sched(k);if(!s)return false;if(st.day!==today.day||st.sea!==today.sea)return true;const t=now.getHours()*60+now.getMinutes(),a=toMin(s[0]),b=toMin(s[1]);return a<=b?t>=a&&t<=b:t>=a||t<=b}
+function wait(k){const s=sched(k);if(!s||!s[2])return 15;const n=s[2].split('-').map(Number);return Math.max(...n)/2}
+function path(k,a,b){const q=L[k].seq,n=q.length;let i=pos[k][a];const o=[q[i]];while(q[i]!==b){i=(i+1)%n;o.push(q[i])}return o}
+function routes(a,b){
+  const out=[];
+  for(const k of linesAt[a]||[])if(pos[k][b]!==undefined)out.push([{k,p:path(k,a,b)}]);
+  if(out.length)return out;
+  const best={};
+  for(const k1 of linesAt[a]){const q=L[k1].seq,n=q.length;let i=pos[k1][a];
+    for(let c=1;c<n;c++){i=(i+1)%n;const x=q[i];
+      for(const k2 of linesAt[x]){if(k2===k1||pos[k2][b]===undefined)continue;const p2=path(k2,x,b),t=c+p2.length;
+        if(!best[k1+k2]||t<best[k1+k2].t)best[k1+k2]={t,legs:[{k:k1,p:path(k1,a,x)},{k:k2,p:p2}]}}}}
+  for(const v of Object.values(best))out.push(v.legs);
+  if(out.length)return out;
+  const b3={};
+  for(const k1 of linesAt[a]){const q1=L[k1].seq;let i=pos[k1][a];
+    for(let c1=1;c1<q1.length;c1++){i=(i+1)%q1.length;const x=q1[i];
+      for(const k2 of linesAt[x]){if(k2===k1)continue;const q2=L[k2].seq;let j=pos[k2][x];
+        for(let c2=1;c2<q2.length;c2++){j=(j+1)%q2.length;const y=q2[j];
+          for(const k3 of linesAt[y]){if(k3===k1||k3===k2||pos[k3][b]===undefined)continue;const p3=path(k3,y,b),t=c1+c2+p3.length,key=k1+k2+k3;
+            if(!b3[key]||t<b3[key].t)b3[key]={t,x,y,k1,k2,k3,p3}}}}}}
+  for(const v of Object.values(b3))out.push([{k:v.k1,p:path(v.k1,a,v.x)},{k:v.k2,p:path(v.k2,v.x,v.y)},{k:v.k3,p:v.p3}]);
+  return out}
+const near=(pt,n)=>Object.keys(P).map(s=>({s,d:dist(pt,P[s])})).sort((x,y)=>x.d-y.d).filter((x,i)=>i<n&&(x.d<=RADIUS||i<2));
+function plan(){
+  if(!st.o||!st.d)return[];
+  const direct=dist(st.o.pt,st.d.pt);
+  const O=near(st.o.pt,4),Dd=near(st.d.pt,4),res=[];
+  for(const o of O)for(const d of Dd){if(o.s===d.s)continue;
+    for(const legs of routes(o.s,d.s)){
+      const ride=legs.reduce((t,l)=>t+(l.p.length-1)*RIDE,0),w=legs.reduce((t,l)=>t+wait(l.k),0);
+      const walk=(o.d+d.d)*1.25/WALK,ok=legs.every(l=>runs(l.k));
+      res.push({legs,o,d,ride,w,walk,tot:walk+ride+w+(legs.length-1)*XFER,ok})}}
+  res.sort((a,b)=>(b.ok-a.ok)||a.tot-b.tot);
+  const seen=new Set(),best=[];
+  for(const r of res){const key=r.legs.map(l=>l.k).join('>');if(seen.has(key))continue;seen.add(key);best.push(r);if(best.length===4)break}
+  best.walkAll=direct*1.25/WALK;return best}
+// mapa
+const map=Lmap();
+function Lmap(){
+  if(!window.L){const el=document.getElementById('map');el.style.height='auto';el.style.minHeight='0';el.innerHTML='<p class="empty" style="margin:16px">No se pudo cargar el mapa. La búsqueda funciona igual.</p>';return null}
+  const mp=window.L.map('map',{zoomControl:true}).setView([38.2655,-0.6990],14);
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(mp);
+  mp.on('contextmenu',e=>{setPlace('d',{name:'Punto marcado en el mapa',pt:[e.latlng.lat,e.latlng.lng]})});
+  return mp}
+const layer=map?window.L.layerGroup().addTo(map):null;
+function drawMap(r){
+  if(!map)return;layer.clearLayers();const pts=[];
+  const pin=(pt,c,t)=>{window.L.circleMarker(pt,{radius:9,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).bindTooltip(t).addTo(layer);pts.push(pt)};
+  if(st.o)pin(st.o.pt,'#13201a','Origen');if(st.d)pin(st.d.pt,'#c0182b','Destino');
+  if(r){
+    window.L.polyline([st.o.pt,P[r.o.s]],{color:'#555',weight:4,dashArray:'4 8'}).addTo(layer);
+    window.L.polyline([P[r.d.s],st.d.pt],{color:'#555',weight:4,dashArray:'4 8'}).addTo(layer);
+    for(const l of r.legs){const ll=l.p.map(s=>P[s]);window.L.polyline(ll,{color:L[l.k].color,weight:6,opacity:.9}).addTo(layer);
+      l.p.forEach((s,i)=>{const end=i===0||i===l.p.length-1;window.L.circleMarker(P[s],{radius:end?7:4,color:L[l.k].color,weight:3,fillColor:'#fff',fillOpacity:1}).bindTooltip(s+' '+S[s]).addTo(layer);pts.push(P[s])})}}
+  if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:16})}
+const fm=x=>x<1?'menos de 1 min':Math.round(x)+' min';
+const fmM=x=>x<1000?Math.round(x/10)*10+' m':(x/1000).toFixed(1).replace('.',',')+' km';
+function render(){
+  const r=document.getElementById('res');
+  document.getElementById('so').innerHTML=st.o?'Desde: <b>'+esc(st.o.name)+'</b>':'';
+  document.getElementById('sd').innerHTML=st.d?'Hasta: <b>'+esc(st.d.name)+'</b>':'';
+  if(!st.o||!st.d){r.innerHTML='<div class="empty">Indica de dónde sales y a dónde vas.</div>';drawMap(null);return}
+  const o=plan();
+  let h=`<h2>${o.length?'Cómo llegar':'Sin ruta en autobús'}</h2>`;
+  if(o.walkAll<15)h+=`<p class="mut">Andando son unos ${fm(o.walkAll)}: puede que no compense el autobús.</p>`;
+  if(!o.length)h+='<div class="empty">No encuentro combinación de líneas desde las paradas cercanas.</div>';
+  o.forEach((x,i)=>{
+    let s=`<li><span class="ic">🚶</span><span>Anda ${fmM(x.o.d)} hasta la parada <b>${esc(x.o.s)} ${esc(S[x.o.s])}</b></span></li>`;
+    x.legs.forEach((l,j)=>{const sc=sched(l.k);
+      s+=`<li><span class="badge" style="background:${L[l.k].color}">${esc(lab(l.k))}</span><span>Sube a la <b>${esc(lab(l.k))}</b> ${l.p.length-1} ${l.p.length===2?'parada':'paradas'} hasta <b>${esc(S[l.p[l.p.length-1]])}</b><br><span class="mut">${sc?(sc[2]?'Cada '+esc(sc[2])+' min · ':'')+esc(sc[0])+'–'+esc(sc[1]):'No circula este día'}${!runs(l.k)&&sc?' · ahora no circula':''}</span></span></li>`});
+    s+=`<li><span class="ic">🚶</span><span>Anda ${fmM(x.d.d)} hasta tu destino</span></li>`;
+    h+=`<article class="opt${i===st.sel?' on':''}" data-i="${i}"><div class="tot"><span>${x.legs.length===1?'Directo':x.legs.length===2?'1 transbordo':'2 transbordos'}</span><b>≈ ${fm(x.tot)}</b></div><ul class="steps">${s}</ul>${x.ok?'':'<p class="warn">Alguna línea de esta opción no circula a esta hora o este día.</p>'}</article>`});
+  if(o.length)h+='<p class="mut">Tiempo estimado: andar + esperar la mitad de la frecuencia + 1,6 min por parada. Es orientativo.</p>';
+  r.innerHTML=h;drawMap(o[st.sel]||o[0]||null)}
+document.getElementById('res').addEventListener('click',e=>{const a=e.target.closest('.opt');if(!a)return;st.sel=+a.dataset.i;render()});
+function setPlace(w,p){st[w]=p;st.sel=0;document.getElementById(w==='o'?'co':'cd').hidden=true;render()}
+document.getElementById('gps').addEventListener('click',()=>{
+  const b=document.getElementById('gps');
+  if(!navigator.geolocation){document.getElementById('so').textContent='Este navegador no permite la ubicación.';return}
+  b.textContent='Buscando tu ubicación…';
+  navigator.geolocation.getCurrentPosition(p=>{b.textContent='📍 Usar mi ubicación';const pt=[p.coords.latitude,p.coords.longitude];
+    if(dist(pt,[38.2655,-0.699])>15000){document.getElementById('so').textContent='Pareces estar fuera de Elche. Escribe el origen a mano.';return}
+    setPlace('o',{name:'Tu ubicación (±'+Math.round(p.coords.accuracy)+' m)',pt})},
+  err=>{b.textContent='📍 Usar mi ubicación';document.getElementById('so').textContent=err.code===1?'Has denegado el permiso de ubicación. Actívalo en el navegador o escribe el origen.':'No se pudo obtener la ubicación.'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000})});
+async function find(w){
+  const q=document.getElementById(w==='o'?'qo':'qd').value.trim(),ul=document.getElementById(w==='o'?'co':'cd');
+  if(!q)return;
+  const nq=norm(q),words=nq.split(/\s+/);
+  const stops=Object.keys(S).filter(s=>words.every(x=>norm(s+' '+S[s]).includes(x))).slice(0,5).map(s=>({name:s+' '+S[s],sub:'Parada · líneas '+linesAt[s].map(lab).join(' '),pt:P[s]}));
+  ul.innerHTML='<li class="mut" style="padding:10px">Buscando…</li>';ul.hidden=false;
+  let geo=[];
+  try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=es&viewbox=-0.80,38.33,-0.60,38.19&bounded=1&accept-language=es&q='+encodeURIComponent(q);
+    const j=await (await fetch(u)).json();geo=j.map(x=>({name:x.name||x.display_name.split(',')[0],sub:x.display_name.split(',').slice(1,4).join(','),pt:[+x.lat,+x.lon]}))}catch(e){}
+  const all=stops.concat(geo);ul._c=all;
+  ul.innerHTML=all.length?all.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.name)}<small>${esc(x.sub)}</small></button></li>`).join(''):'<li class="mut" style="padding:10px">Sin resultados. Prueba con otra forma de escribirlo.</li>'}
+for(const w of['o','d']){
+  document.getElementById('f'+w).addEventListener('submit',e=>{e.preventDefault();find(w)});
+  document.getElementById('c'+w).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=e.currentTarget._c[+b.dataset.i];setPlace(w,{name:x.name,pt:x.pt})})}
+function chips(id,list,key){const el=document.getElementById(id);const draw=()=>{el.innerHTML=list.map(([v,t])=>`<button type="button" class="chip" data-v="${v}" aria-pressed="${st[key]===v}">${t}</button>`).join('')};
+  el.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st[key]=b.dataset.v;draw();render()});draw()}
+chips('days',[['lab','Laborable'],['sab','Sábado'],['dom','Domingo o festivo']],'day');
+chips('seas',[['sj','Sep. a junio'],['jul','Julio'],['ago','Agosto']],'sea');
+window.__test={setPlace,plan,st};
+render();
+}
+</script>
+</body>
+</html>
